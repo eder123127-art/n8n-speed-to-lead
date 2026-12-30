@@ -1,0 +1,439 @@
+{
+  "id": "stlSpeedToLead01",
+  "name": "Speed-to-Lead · New web lead",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Speed-to-Lead\nA website lead gets a personal text **within seconds**, with two real openings. A reply of 1 or 2 books it (see the *Two-way SMS* workflow). No answer in 45 s: one friendly follow-up.\n\n**Demo vs production:** the HTTP nodes call a local simulator. Live, they become the **Twilio** node, the client's **CRM API** (Jobber, Housecall Pro, ServiceTitan...) and a push/SMS alert to the owner.",
+        "width": 520,
+        "height": 230,
+        "color": 4
+      },
+      "id": "34692457-2281-56ef-9cb6-1eb01a377576",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "options": {},
+        "responseMode": "responseNode"
+      },
+      "id": "fc8a4802-7963-5fb8-afda-4e0b93eb6b2a",
+      "name": "New web lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        340
+      ],
+      "webhookId": "e79ec776-cbfd-5c90-a469-8f0bffc74714"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Two real openings in the business's time zone (Charlotte, NC). No Sundays.\nconst tz = 'America/New_York';\nconst DAY = 86400000;\nconst now = new Date();\nconst at = (k) => new Date(now.getTime() + k * DAY);\nconst hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(now));\nconst isSunday = (k) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(at(k)) === 'Sun';\nconst nextOpen = (k) => { while (isSunday(k)) k++; return k; };\nconst label = (k) => k === 0 ? 'today' : k === 1 ? 'tomorrow'\n  : new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(at(k));\nfunction openings() {\n  if (hour < 12 && !isSunday(0)) return { offer1: 'today at 3 PM', offer2: `${label(nextOpen(1))} at 9 AM` };\n  const k = nextOpen(1);\n  return { offer1: `${label(k)} at 9 AM`, offer2: `${label(k)} at 1 PM` };\n}\nconst afterHours = hour < 8 || hour >= 18;\nconst cleanPhone = (p) => { const d = String(p || '').replace(/\\D/g, ''); return d.length === 10 ? '1' + d : d; };\n\nconst lead = $input.first().json.body || {};\nconst phone = cleanPhone(lead.phone);\nconst name = String(lead.name || '').trim() || 'there';\nconst first = name.split(/\\s+/)[0];\nconst service = String(lead.service || 'your request');\nconst { offer1, offer2 } = openings();\nconst opener = afterHours\n  ? \"we're closed right now, but you're first in line.\"\n  : /repair/i.test(service) ? \"sorry you're dealing with that.\" : 'thanks for reaching out.';\nconst svc = /^[A-Z][a-z]/.test(service) ? service[0].toLowerCase() + service.slice(1) : service;  // keeps \"AC repair\"\nconst sms = `Hi ${first}! This is Sam at Northfield Air & Heat. Got your request for ${svc}, ${opener} `\n  + `We can come ${offer1} or ${offer2} for a free estimate. Reply 1 or 2 to book. Reply STOP to opt out.`;\nreturn [{ json: { phone, name, first, email: lead.email || '', service, message: lead.message || '', offer1, offer2, sms } }];\n"
+      },
+      "id": "e0b3954b-be2a-5f0c-8951-e00485710df5",
+      "name": "Prepare lead + 2 openings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5680/mock/sms",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "to",
+              "value": "={{ $json.phone }}"
+            },
+            {
+              "name": "body",
+              "value": "={{ $json.sms }}"
+            },
+            {
+              "name": "wf",
+              "value": "Speed-to-Lead"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e1e65675-6fa5-5662-8429-cc14df60623f",
+      "name": "Text the lead (SMS)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5680/mock/crm/contacts",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "phone",
+              "value": "={{ $('Prepare lead + 2 openings').item.json.phone }}"
+            },
+            {
+              "name": "name",
+              "value": "={{ $('Prepare lead + 2 openings').item.json.name }}"
+            },
+            {
+              "name": "email",
+              "value": "={{ $('Prepare lead + 2 openings').item.json.email }}"
+            },
+            {
+              "name": "service",
+              "value": "={{ $('Prepare lead + 2 openings').item.json.service }}"
+            },
+            {
+              "name": "source",
+              "value": "Website form"
+            },
+            {
+              "name": "stage",
+              "value": "Texted, waiting"
+            },
+            {
+              "name": "offer1",
+              "value": "={{ $('Prepare lead + 2 openings').item.json.offer1 }}"
+            },
+            {
+              "name": "offer2",
+              "value": "={{ $('Prepare lead + 2 openings').item.json.offer2 }}"
+            },
+            {
+              "name": "event",
+              "value": "Web lead texted with 2 openings"
+            },
+            {
+              "name": "wf",
+              "value": "Speed-to-Lead"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "21a24132-469f-524b-af84-92308aed550c",
+      "name": "Log lead in CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5680/mock/owner",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=New web lead: {{ $('Prepare lead + 2 openings').item.json.name }} · {{ $('Prepare lead + 2 openings').item.json.service }}. Already texted with 2 openings."
+            },
+            {
+              "name": "wf",
+              "value": "Speed-to-Lead"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "44f448ac-1392-5118-8912-2135a955d694",
+      "name": "Alert the owner",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"ok\": true,\n  \"message\": \"Thanks! Check your phone in a few seconds.\"\n}",
+        "options": {}
+      },
+      "id": "dfca51bd-d7fd-516e-8f54-43f5b5becd03",
+      "name": "Answer the website",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 45,
+        "unit": "seconds"
+      },
+      "id": "42754fea-09f7-5eb8-8809-ba727c28f58d",
+      "name": "Wait 45 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        600
+      ],
+      "webhookId": "78c72c10-7b6e-5c46-ac29-05c89c714097"
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:5680/mock/crm/contacts",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "phone",
+              "value": "={{ $('Prepare lead + 2 openings').item.json.phone }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "020d32eb-1f7d-5d1f-8548-9df94b114c5e",
+      "name": "Did they reply?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "35def5fc-7a66-5ab3-9bcf-213626dd4e1b",
+              "leftValue": "={{ $json.stage }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "Texted, waiting"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a0a66364-3870-5d30-8929-fd46c87855de",
+      "name": "Still waiting?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5680/mock/sms",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "to",
+              "value": "={{ $('Prepare lead + 2 openings').item.json.phone }}"
+            },
+            {
+              "name": "body",
+              "value": "=Just checking in, {{ $('Prepare lead + 2 openings').item.json.first }}! Want me to hold {{ $('Prepare lead + 2 openings').item.json.offer1 }} for you? Reply 1 or 2 and you're booked."
+            },
+            {
+              "name": "wf",
+              "value": "Speed-to-Lead"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9cc77dd5-5799-5d3a-82d6-8b6f3e200473",
+      "name": "Friendly follow-up",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5680/mock/crm/contacts",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "phone",
+              "value": "={{ $('Prepare lead + 2 openings').item.json.phone }}"
+            },
+            {
+              "name": "event",
+              "value": "Follow-up sent after 45 s"
+            },
+            {
+              "name": "wf",
+              "value": "Speed-to-Lead"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "af0af077-1da8-5262-9ad1-7da4316dad5b",
+      "name": "Note follow-up in CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        520
+      ]
+    }
+  ],
+  "connections": {
+    "New web lead": {
+      "main": [
+        [
+          {
+            "node": "Prepare lead + 2 openings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare lead + 2 openings": {
+      "main": [
+        [
+          {
+            "node": "Text the lead (SMS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text the lead (SMS)": {
+      "main": [
+        [
+          {
+            "node": "Log lead in CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log lead in CRM": {
+      "main": [
+        [
+          {
+            "node": "Alert the owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert the owner": {
+      "main": [
+        [
+          {
+            "node": "Answer the website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer the website": {
+      "main": [
+        [
+          {
+            "node": "Wait 45 s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 45 s": {
+      "main": [
+        [
+          {
+            "node": "Did they reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Did they reply?": {
+      "main": [
+        [
+          {
+            "node": "Still waiting?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still waiting?": {
+      "main": [
+        [
+          {
+            "node": "Friendly follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Friendly follow-up": {
+      "main": [
+        [
+          {
+            "node": "Note follow-up in CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "active": false
+}

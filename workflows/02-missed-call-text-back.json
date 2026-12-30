@@ -1,0 +1,251 @@
+{
+  "id": "stlMissedCall002",
+  "name": "Missed-call text-back",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Missed-call text-back\nWhen a call rings out (no-answer, busy, failed), the caller gets a text within seconds, the CRM gets the lead and the owner gets an alert.\n\n**Live:** point the Twilio number's *call status callback* at this webhook and swap the HTTP nodes for the Twilio node and the CRM API.",
+        "width": 520,
+        "height": 210,
+        "color": 4
+      },
+      "id": "98257536-3ac5-5266-99cf-f1098847c4a6",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "missed-call",
+        "options": {},
+        "responseMode": "onReceived"
+      },
+      "id": "256ecbc5-de6a-5901-898b-1adf02474be1",
+      "name": "Call status (Twilio)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        320
+      ],
+      "webhookId": "72ac5bee-4704-56d7-95fc-3209921ef426"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "9e6f09fb-6930-509b-a4eb-ac99f2e319ba",
+              "leftValue": "={{ ['no-answer', 'busy', 'failed'].includes($json.body.CallStatus) }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c483fffd-83bb-5a63-aee4-0caf1bca69ab",
+      "name": "Call was missed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        220,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Two real openings in the business's time zone (Charlotte, NC). No Sundays.\nconst tz = 'America/New_York';\nconst DAY = 86400000;\nconst now = new Date();\nconst at = (k) => new Date(now.getTime() + k * DAY);\nconst hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(now));\nconst isSunday = (k) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(at(k)) === 'Sun';\nconst nextOpen = (k) => { while (isSunday(k)) k++; return k; };\nconst label = (k) => k === 0 ? 'today' : k === 1 ? 'tomorrow'\n  : new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(at(k));\nfunction openings() {\n  if (hour < 12 && !isSunday(0)) return { offer1: 'today at 3 PM', offer2: `${label(nextOpen(1))} at 9 AM` };\n  const k = nextOpen(1);\n  return { offer1: `${label(k)} at 9 AM`, offer2: `${label(k)} at 1 PM` };\n}\nconst afterHours = hour < 8 || hour >= 18;\nconst cleanPhone = (p) => { const d = String(p || '').replace(/\\D/g, ''); return d.length === 10 ? '1' + d : d; };\n\nconst call = $input.first().json.body || {};\nconst phone = cleanPhone(call.From);\nconst sms = \"Hi, this is Northfield Air & Heat. Sorry we missed your call, the crew is on a job right now! \"\n  + \"What can we help you with? Text us here and we'll get you booked. Reply STOP to opt out.\";\nreturn [{ json: { phone, sms, callSid: call.CallSid || '' } }];\n"
+      },
+      "id": "a1def0af-c53f-5d21-9631-6cac0b44116f",
+      "name": "Prepare text-back",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5680/mock/sms",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "to",
+              "value": "={{ $json.phone }}"
+            },
+            {
+              "name": "body",
+              "value": "={{ $json.sms }}"
+            },
+            {
+              "name": "wf",
+              "value": "Missed call"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a38d91eb-0758-5be4-89a6-fc3aa55f3c93",
+      "name": "Text the caller (SMS)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5680/mock/crm/contacts",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "phone",
+              "value": "={{ $('Prepare text-back').item.json.phone }}"
+            },
+            {
+              "name": "source",
+              "value": "Missed call"
+            },
+            {
+              "name": "service",
+              "value": "Missed call"
+            },
+            {
+              "name": "stage",
+              "value": "Texted, waiting"
+            },
+            {
+              "name": "event",
+              "value": "Missed call, texted back"
+            },
+            {
+              "name": "wf",
+              "value": "Missed call"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3ad69b76-c21f-55bb-8f88-2460aceadf55",
+      "name": "Add caller to CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5680/mock/owner",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=Missed call from +{{ $('Prepare text-back').item.json.phone }}. Texted back automatically; I'll book them when they reply."
+            },
+            {
+              "name": "wf",
+              "value": "Missed call"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cdd3cca7-b670-590f-9f1d-051edc585f55",
+      "name": "Alert the owner",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Call status (Twilio)": {
+      "main": [
+        [
+          {
+            "node": "Call was missed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call was missed?": {
+      "main": [
+        [
+          {
+            "node": "Prepare text-back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare text-back": {
+      "main": [
+        [
+          {
+            "node": "Text the caller (SMS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text the caller (SMS)": {
+      "main": [
+        [
+          {
+            "node": "Add caller to CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add caller to CRM": {
+      "main": [
+        [
+          {
+            "node": "Alert the owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "active": false
+}

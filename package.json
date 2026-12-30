@@ -1,0 +1,14 @@
+{
+  "name": "n8n-speed-to-lead",
+  "version": "1.0.0",
+  "private": true,
+  "description": "n8n speed-to-lead demo: web lead texting, missed-call text-back and two-way SMS booking",
+  "scripts": {
+    "mock": "node mock/server.mjs",
+    "workflows": "python tools/build_workflows.py",
+    "record": "node tools/record.mjs video"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

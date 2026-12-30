@@ -1,0 +1,250 @@
+{
+  "id": "stlTwoWaySms0003",
+  "name": "Two-way SMS · Replies & booking",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Two-way SMS: replies and booking\nReads every reply: **1 / 2** books the offered opening, **STOP** opts out (and the CRM remembers it), anything else gets a helpful answer with two openings. The owner sees each step.\n\n**Live:** set this webhook as the Twilio number's *incoming message* URL; swap the HTTP nodes for Twilio + CRM API. An AI step can classify free-text replies here.",
+        "width": 560,
+        "height": 230,
+        "color": 4
+      },
+      "id": "1725f1fc-ded8-5292-9978-45f89ad9591f",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sms-inbound",
+        "options": {},
+        "responseMode": "onReceived"
+      },
+      "id": "7dacc536-7d9e-58a1-a055-b382c226d7e6",
+      "name": "Customer texted (Twilio)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        340
+      ],
+      "webhookId": "d3c14d65-33f9-59c0-beaf-8676db119d12"
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:5680/mock/crm/contacts",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "phone",
+              "value": "={{ $json.body.From }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3cd87c3b-99ad-54dd-b3a0-730c303e0131",
+      "name": "Find contact in CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Two real openings in the business's time zone (Charlotte, NC). No Sundays.\nconst tz = 'America/New_York';\nconst DAY = 86400000;\nconst now = new Date();\nconst at = (k) => new Date(now.getTime() + k * DAY);\nconst hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(now));\nconst isSunday = (k) => new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(at(k)) === 'Sun';\nconst nextOpen = (k) => { while (isSunday(k)) k++; return k; };\nconst label = (k) => k === 0 ? 'today' : k === 1 ? 'tomorrow'\n  : new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long' }).format(at(k));\nfunction openings() {\n  if (hour < 12 && !isSunday(0)) return { offer1: 'today at 3 PM', offer2: `${label(nextOpen(1))} at 9 AM` };\n  const k = nextOpen(1);\n  return { offer1: `${label(k)} at 9 AM`, offer2: `${label(k)} at 1 PM` };\n}\nconst afterHours = hour < 8 || hour >= 18;\nconst cleanPhone = (p) => { const d = String(p || '').replace(/\\D/g, ''); return d.length === 10 ? '1' + d : d; };\n\nconst msg = $('Customer texted (Twilio)').first().json.body || {};\nconst contact = $input.first().json || {};\nconst text = String(msg.Body || '').trim();\nconst low = text.toLowerCase();\nconst phone = cleanPhone(msg.From);\nconst name = contact.name || ('+' + phone);\nconst first = contact.name ? String(contact.name).split(/\\s+/)[0] : '';\nconst hi = first ? `, ${first}` : '';\n\nlet intent = 'other', booking = '', offers = {};\nif (/^(stop|stopall|unsubscribe|cancel|end|quit)\\b/.test(low)) intent = 'stop';\nelse if (contact.offer1 && /^(1|one|first)\\b/.test(low)) { intent = 'book'; booking = contact.offer1; }\nelse if (contact.offer2 && /^(2|two|second)\\b/.test(low)) { intent = 'book'; booking = contact.offer2; }\n\nlet reply, stage, ownerText, service = '';\nif (intent === 'stop') {\n  reply = \"You're unsubscribed from Northfield Air & Heat texts and won't get more messages. Reply START to resubscribe.\";\n  stage = 'Opted out';\n  ownerText = `${name} opted out by text. No more automated messages.`;\n} else if (intent === 'book') {\n  reply = `You're booked for ${booking}${hi}! Free estimate at your home. Mike, our tech, will text when he's on the way.`;\n  stage = 'Booked';\n  ownerText = `Booked: ${name} · ${contact.service || 'estimate'} · ${booking}. It's on the schedule.`;\n} else {\n  offers = contact.offer1 ? { offer1: contact.offer1, offer2: contact.offer2 } : openings();\n  reply = `Thanks${hi}! We can help with that. We can come ${offers.offer1} or ${offers.offer2} for a free estimate. Reply 1 or 2 to book.`;\n  stage = 'Texted, waiting';\n  ownerText = `${name} texted: \"${text.slice(0, 80)}\". Auto-replied with 2 openings.`;\n  if (!contact.service || contact.service === 'Missed call') service = text.slice(0, 48);\n}\nreturn [{ json: { phone, text, intent, reply, stage, booking, ownerText, service, ...offers,\n  event: intent === 'book' ? `Booked by text: ${booking}` : intent === 'stop' ? 'Opted out by text' : 'Replied by text' } }];\n"
+      },
+      "id": "99c015f5-190b-5384-afa1-b4262e0fee81",
+      "name": "Understand the reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5680/mock/crm/contacts",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "phone",
+              "value": "={{ $json.phone }}"
+            },
+            {
+              "name": "stage",
+              "value": "={{ $json.stage }}"
+            },
+            {
+              "name": "booking",
+              "value": "={{ $json.booking }}"
+            },
+            {
+              "name": "offer1",
+              "value": "={{ $json.offer1 }}"
+            },
+            {
+              "name": "offer2",
+              "value": "={{ $json.offer2 }}"
+            },
+            {
+              "name": "service",
+              "value": "={{ $json.service }}"
+            },
+            {
+              "name": "event",
+              "value": "={{ $json.event }}"
+            },
+            {
+              "name": "wf",
+              "value": "Two-way SMS"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d145a84a-0a08-5d9b-9967-7ba014cfe122",
+      "name": "Update CRM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5680/mock/sms",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "to",
+              "value": "={{ $('Understand the reply').item.json.phone }}"
+            },
+            {
+              "name": "body",
+              "value": "={{ $('Understand the reply').item.json.reply }}"
+            },
+            {
+              "name": "wf",
+              "value": "Two-way SMS"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "788e2b4a-50c9-5873-b01b-1d087e687d87",
+      "name": "Text back",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5680/mock/owner",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "={{ $('Understand the reply').item.json.ownerText }}"
+            },
+            {
+              "name": "wf",
+              "value": "Two-way SMS"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e0da5d2d-87a6-521b-9b91-0ae129cbde1c",
+      "name": "Alert the owner",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        340
+      ]
+    }
+  ],
+  "connections": {
+    "Customer texted (Twilio)": {
+      "main": [
+        [
+          {
+            "node": "Find contact in CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find contact in CRM": {
+      "main": [
+        [
+          {
+            "node": "Understand the reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Understand the reply": {
+      "main": [
+        [
+          {
+            "node": "Update CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update CRM": {
+      "main": [
+        [
+          {
+            "node": "Text back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text back": {
+      "main": [
+        [
+          {
+            "node": "Alert the owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "active": false
+}
