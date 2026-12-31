@@ -315,6 +315,9 @@ h2{margin-top:18px;font-family:var(--display);font-size:clamp(2.2rem,1.5rem + 2.
 .contact-row{display:flex;flex-wrap:wrap;align-items:center;gap:18px 32px;margin-top:36px}
 .email{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;color:var(--paper);font:500 1rem/1.4 var(--mono);overflow-wrap:anywhere}
 .email .i{color:var(--sand)}
+.email-alt{margin-top:18px;font-size:.95rem;color:#C9D2CC}
+.email-alt a{color:var(--paper);text-decoration:underline;text-underline-offset:3px}
+.email-alt a:hover{color:var(--sand)}
 .email-label{color:#C9D2CC;font-size:.75rem;letter-spacing:.14em;text-transform:uppercase}
 
 /* Footer */
@@ -388,7 +391,7 @@ h2{margin-top:18px;font-family:var(--display);font-size:clamp(2.2rem,1.5rem + 2.
         <h1 id="hero-title">Automation and web developer for agencies — <em>I build it, you keep the client.</em></h1>
         <p class="lede">I’m João Pedro Soares, a full-stack developer based in Brazil. I build n8n automations, websites, booking systems and custom integrations that agencies can deliver under their own name.</p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="mailto:eder123127@gmail.com?subject=New%20project&amp;body=Hi%20Jo%C3%A3o%2C%0D%0A%0D%0AAgency%3A%20%0D%0AWhat%20the%20client%20needs%3A%20%0D%0ADeadline%3A%20%0D%0ABudget%20range%3A%20%0D%0A">Book a project <svg class="i i-move" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn-primary" href="#contact">Book a project <svg class="i i-move" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           <a class="btn btn-ghost" href="#speed-to-lead">See the speed-to-lead demo</a>
         </div>
         <ul class="facts">
@@ -716,9 +719,10 @@ h2{margin-top:18px;font-family:var(--display);font-size:clamp(2.2rem,1.5rem + 2.
         <h2 id="contact-title">Have a client project that needs building?</h2>
         <p class="lede">Send a short brief: what your client needs, the deadline and a budget range. I’ll reply with questions or a quote.</p>
         <div class="contact-row">
-          <a class="btn btn-sand btn-lg" href="mailto:eder123127@gmail.com?subject=New%20project&amp;body=Hi%20Jo%C3%A3o%2C%0D%0A%0D%0AAgency%3A%20%0D%0AWhat%20the%20client%20needs%3A%20%0D%0ADeadline%3A%20%0D%0ABudget%20range%3A%20%0D%0A">Book a project <svg class="i i-move" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+          <button class="btn btn-sand btn-lg" type="button" data-copy="eder123127@gmail.com"><span data-copy-label>Copy my email</span> <svg class="i" aria-hidden="true"><use href="#i-mail"/></svg></button>
           <p class="email"><svg class="i" aria-hidden="true"><use href="#i-mail"/></svg><span class="email-label">Email</span><span>eder123127@gmail.com</span></p>
         </div>
+        <p class="email-alt"><a href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=eder123127@gmail.com&amp;su=New%20project" target="_blank" rel="noopener">Write from Gmail</a><span aria-hidden="true"> · </span><a href="mailto:eder123127@gmail.com?subject=New%20project&amp;body=Hi%20Jo%C3%A3o%2C%0D%0A%0D%0AAgency%3A%20%0D%0AWhat%20the%20client%20needs%3A%20%0D%0ADeadline%3A%20%0D%0ABudget%20range%3A%20%0D%0A">Open your email app</a></p>
       </div>
     </div>
   </section>
@@ -838,6 +842,18 @@ h2{margin-top:18px;font-family:var(--display);font-size:clamp(2.2rem,1.5rem + 2.
     }
   }
 })();
+</script>
+<script>
+document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+  const v = b.dataset.copy, label = b.querySelector('[data-copy-label]');
+  let ok = false;
+  try { await navigator.clipboard.writeText(v); ok = true; } catch (e) {
+    const t = document.createElement('textarea'); t.value = v; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(t); t.select(); try { ok = document.execCommand('copy'); } catch (e2) {} t.remove();
+  }
+  label.textContent = ok ? 'Copied: ' + v : v;
+  clearTimeout(b._t); b._t = setTimeout(() => { label.textContent = 'Copy my email'; }, 2600);
+}));
 </script>
 </body>
 </html>
