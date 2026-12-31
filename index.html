@@ -760,7 +760,7 @@ h2{margin-top:18px;font-family:var(--display);font-size:clamp(2.2rem,1.5rem + 2.
     reveals.forEach((el) => el.classList.add('in'));
   }
 
-  // Demo video: the cover stays up, with a "coming soon" note, while speed-to-lead-demo.mp4 is missing
+  // Demo video: the cover shows the poster and a play button; a note appears only if the file fails to load
   const video = d.getElementById('demo-video');
   const cover = d.querySelector('[data-cover]');
   if (video && cover) {
@@ -772,7 +772,7 @@ h2{margin-top:18px;font-family:var(--display);font-size:clamp(2.2rem,1.5rem + 2.
     };
     video.addEventListener('error', missing);
     video.querySelectorAll('source').forEach((s) => s.addEventListener('error', missing));
-    if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) missing();
+    video.addEventListener('loadedmetadata', () => cover.classList.remove('missing'));
     cover.querySelector('[data-play]').addEventListener('click', () => {
       video.inert = false;
       cover.classList.add('off');
